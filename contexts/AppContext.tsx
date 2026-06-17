@@ -764,143 +764,189 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     try {
       // 1. Fetch Users
-      const { data: usersData, error: usersErr } = await supabase.from('users').select('*');
-      if (usersErr) {
-        console.warn('Notice/Error loading users:', usersErr.message);
-      } else if (usersData && usersData.length > 0) {
-        setUsers(usersData.map((u: any) => ({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          phone: u.phone || '',
-          document: u.document || '',
-          photo: u.photo || '',
-          profile: u.profile || 'MEMBRO',
-          status: u.status || 'ATIVO',
-          onlineStatus: u.online_status || 'ONLINE',
-          descendenciaId: u.descendencia_id,
-          liderPrincipalId: u.lider_principal_id,
-          leaderId: u.leader_id,
-          celulaId: u.celula_id,
-          cep: u.cep || '',
-          rua: u.rua || '',
-          numero: u.numero || '',
-          complemento: u.complemento || '',
-          bairro: u.bairro || '',
-          cidade: u.cidade || '',
-          estado: u.estado || ''
-        })));
+      try {
+        const { data: usersData, error: usersErr } = await supabase.from('users').select('*');
+        if (usersErr) {
+          console.warn('Notice/Error loading users:', usersErr.message);
+        } else if (usersData && usersData.length > 0) {
+          setUsers(usersData.map((u: any) => ({
+            id: u.id,
+            name: u.name,
+            email: u.email,
+            phone: u.phone || '',
+            document: u.document || '',
+            photo: u.photo || '',
+            profile: u.profile || 'MEMBRO',
+            status: u.status || 'ATIVO',
+            onlineStatus: u.online_status || 'ONLINE',
+            descendenciaId: u.descendencia_id,
+            liderPrincipalId: u.lider_principal_id,
+            leaderId: u.leader_id,
+            celulaId: u.celula_id,
+            cep: u.cep || '',
+            rua: u.rua || '',
+            numero: u.numero || '',
+            complemento: u.complemento || '',
+            bairro: u.bairro || '',
+            cidade: u.cidade || '',
+            estado: u.estado || ''
+          })));
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying users table (skipped or offline):', e);
       }
 
       // 2. Fetch Descendencias
-      const { data: descData, error: descErr } = await supabase.from('descendencias').select('*');
-      if (!descErr && descData && descData.length > 0) {
-        setDescendencias(descData.map((d: any) => ({
-          id: d.id,
-          name: d.name,
-          principalLeaderId: d.principal_leader_id || '',
-          status: d.status || 'ATIVO',
-          createdAt: d.created_at ? d.created_at.split('T')[0] : '',
-          observations: d.observations || '',
-        })));
+      try {
+        const { data: descData, error: descErr } = await supabase.from('descendencias').select('*');
+        if (!descErr && descData && descData.length > 0) {
+          setDescendencias(descData.map((d: any) => ({
+            id: d.id,
+            name: d.name,
+            principalLeaderId: d.principal_leader_id || '',
+            status: d.status || 'ATIVO',
+            createdAt: d.created_at ? d.created_at.split('T')[0] : '',
+            observations: d.observations || '',
+          })));
+        } else if (descErr) {
+          console.warn('Notice/Error loading descendencias:', descErr.message);
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying descendencias table:', e);
       }
 
       // 3. Fetch Lideres
-      const { data: lidData, error: lidErr } = await supabase.from('lideres').select('*');
-      if (!lidErr && lidData && lidData.length > 0) {
-        setLideres(lidData.map((l: any) => ({
-          id: l.id,
-          userId: l.user_id,
-          descendenciaId: l.descendencia_id,
-          superiorLeaderId: l.superior_leader_id,
-          promotionDate: l.promotion_date ? l.promotion_date.split('T')[0] : '',
-          status: l.status || 'ATIVO'
-        })));
+      try {
+        const { data: lidData, error: lidErr } = await supabase.from('lideres').select('*');
+        if (!lidErr && lidData && lidData.length > 0) {
+          setLideres(lidData.map((l: any) => ({
+            id: l.id,
+            userId: l.user_id,
+            descendenciaId: l.descendencia_id,
+            superiorLeaderId: l.superior_leader_id,
+            promotionDate: l.promotion_date ? l.promotion_date.split('T')[0] : '',
+            status: l.status || 'ATIVO'
+          })));
+        } else if (lidErr) {
+          console.warn('Notice/Error loading lideres:', lidErr.message);
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying lideres table:', e);
       }
 
       // 4. Fetch Celulas
-      const { data: celData, error: celErr } = await supabase.from('celulas').select('*');
-      if (!celErr && celData && celData.length > 0) {
-        setCelulas(celData.map((c: any) => ({
-          id: c.id,
-          name: c.name,
-          leaderId: c.leader_id || '',
-          descendenciaId: c.descendencia_id || '',
-          address: c.address || '',
-          city: c.city || '',
-          neighborhood: c.neighborhood || '',
-          meetingDay: c.meeting_day || '',
-          meetingTime: c.meeting_time || '',
-          openingDate: c.opening_date ? c.opening_date.split('T')[0] : '',
-          status: c.status || 'ATIVO',
-          latitude: c.latitude ? Number(c.latitude) : undefined,
-          longitude: c.longitude ? Number(c.longitude) : undefined,
-          cep: c.cep || '',
-          rua: c.rua || '',
-          numero: c.numero || '',
-          complemento: c.complemento || '',
-          bairro: c.bairro || '',
-          cidade: c.cidade || '',
-          estado: c.estado || ''
-        })));
+      try {
+        const { data: celData, error: celErr } = await supabase.from('celulas').select('*');
+        if (!celErr && celData && celData.length > 0) {
+          setCelulas(celData.map((c: any) => ({
+            id: c.id,
+            name: c.name,
+            leaderId: c.leader_id || '',
+            descendenciaId: c.descendencia_id || '',
+            address: c.address || '',
+            city: c.city || '',
+            neighborhood: c.neighborhood || '',
+            meetingDay: c.meeting_day || '',
+            meetingTime: c.meeting_time || '',
+            openingDate: c.opening_date ? c.opening_date.split('T')[0] : '',
+            status: c.status || 'ATIVO',
+            latitude: c.latitude ? Number(c.latitude) : undefined,
+            longitude: c.longitude ? Number(c.longitude) : undefined,
+            cep: c.cep || '',
+            rua: c.rua || '',
+            numero: c.numero || '',
+            complemento: c.complemento || '',
+            bairro: c.bairro || '',
+            cidade: c.cidade || '',
+            estado: c.estado || ''
+          })));
+        } else if (celErr) {
+          console.warn('Notice/Error loading celulas:', celErr.message);
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying celulas table:', e);
       }
 
       // 5. Fetch Discipulos
-      const { data: discData, error: discErr } = await supabase.from('discipulos').select('*');
-      if (!discErr && discData && discData.length > 0) {
-        setDiscipulos(discData.map((d: any) => ({
-          id: d.id,
-          userId: d.user_id,
-          leaderId: d.leader_id,
-          status: d.status || 'ATIVO'
-        })));
+      try {
+        const { data: discData, error: discErr } = await supabase.from('discipulos').select('*');
+        if (!discErr && discData && discData.length > 0) {
+          setDiscipulos(discData.map((d: any) => ({
+            id: d.id,
+            userId: d.user_id,
+            leaderId: d.leader_id,
+            status: d.status || 'ATIVO'
+          })));
+        } else if (discErr) {
+          console.warn('Notice/Error loading discipulos:', discErr.message);
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying discipulos table:', e);
       }
 
       // 6. Fetch Eventos
-      const { data: evData, error: evErr } = await supabase.from('events').select('*');
-      if (!evErr && evData && evData.length > 0) {
-        setEventos(evData.map((e: any) => ({
-          id: e.id,
-          name: e.name || e.title || '',
-          location: e.location || '',
-          date: e.date || '',
-          fee: e.fee || '',
-          status: e.status || 'ABERTO',
-          capacity: {
-            filled: e.capacity_filled || 0,
-            total: e.capacity_total || e.capacity || 100
-          },
-          image: e.image || '',
-          type: e.type || 'livre',
-          description: e.description || '',
-        })));
+      try {
+        const { data: evData, error: evErr } = await supabase.from('events').select('*');
+        if (!evErr && evData && evData.length > 0) {
+          setEventos(evData.map((e: any) => ({
+            id: e.id,
+            name: e.name || e.title || '',
+            location: e.location || '',
+            date: e.date || '',
+            fee: e.fee || '',
+            status: e.status || 'ABERTO',
+            capacity: {
+              filled: e.capacity_filled || 0,
+              total: e.capacity_total || e.capacity || 100
+            },
+            image: e.image || '',
+            type: e.type || 'livre',
+            description: e.description || '',
+          })));
+        } else if (evErr) {
+          console.warn('Notice/Error loading events:', evErr.message);
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying events table:', e);
       }
 
       // 7. Fetch Registrations / Inscricoes
-      const { data: regData, error: regErr } = await supabase.from('registrations').select('*');
-      if (!regErr && regData && regData.length > 0) {
-        setInscricoes(regData.map((r: any) => ({
-          id: r.id,
-          eventoId: r.event_id,
-          userId: r.user_id,
-          statusPagamento: r.status_pagamento || 'PENDENTE',
-          valorPago: Number(r.valor_pago || 0)
-        })));
+      try {
+        const { data: regData, error: regErr } = await supabase.from('registrations').select('*');
+        if (!regErr && regData && regData.length > 0) {
+          setInscricoes(regData.map((r: any) => ({
+            id: r.id,
+            eventoId: r.event_id,
+            userId: r.user_id,
+            statusPagamento: r.status_pagamento || 'PENDENTE',
+            valorPago: Number(r.valor_pago || 0)
+          })));
+        } else if (regErr) {
+          console.warn('Notice/Error loading registrations:', regErr.message);
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying registrations table:', e);
       }
 
       // 8. Fetch Messages
-      const { data: msgData, error: msgErr } = await supabase.from('messages').select('*');
-      if (!msgErr && msgData && msgData.length > 0) {
-        setMessages(msgData.map((m: any) => ({
-          id: m.id,
-          senderId: m.sender_id,
-          receiverId: m.receiver_id,
-          content: m.content,
-          timestamp: m.timestamp,
-          read: m.read || false,
-          type: m.type || 'TEXT',
-          fileUrl: m.file_url,
-        })));
+      try {
+        const { data: msgData, error: msgErr } = await supabase.from('messages').select('*');
+        if (!msgErr && msgData && msgData.length > 0) {
+          setMessages(msgData.map((m: any) => ({
+            id: m.id,
+            senderId: m.sender_id,
+            receiverId: m.receiver_id,
+            content: m.content,
+            timestamp: m.timestamp,
+            read: m.read || false,
+            type: m.type || 'TEXT',
+            fileUrl: m.file_url,
+          })));
+        } else if (msgErr) {
+          console.warn('Notice/Error loading messages:', msgErr.message);
+        }
+      } catch (e) {
+        console.warn('Notice/Error querying messages table:', e);
       }
 
       // 9. Fetch Roles

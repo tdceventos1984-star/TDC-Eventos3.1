@@ -28,6 +28,10 @@ export class PWAService {
     if (typeof window === 'undefined') {
       return 'default';
     }
+    // Se o usuário desativou explicitamente, consideramos 'default' para dar opção de opt-in
+    if (localStorage.getItem('tdc_pwa_push_notifications_enabled') === 'false') {
+      return 'default';
+    }
     // Se há uma inscrição de push ativa no localStorage do usuário, podemos considerá-la 'granted' (ativa)
     if (localStorage.getItem('tdc_pwa_push_subscription')) {
       return 'granted';
@@ -36,6 +40,26 @@ export class PWAService {
       return 'default';
     }
     return Notification.permission;
+  }
+
+  static async optOutPushNotifications(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    localStorage.setItem('tdc_pwa_push_notifications_enabled', 'false');
+    localStorage.removeItem('tdc_pwa_push_subscription');
+    
+    // Tenta desinscrever nativamente se suportado
+    if ('serviceWorker' in navigator && 'PushManager' in window) {
+      try {
+        const swRegistration = await navigator.serviceWorker.ready;
+        const subscription = await swRegistration.pushManager.getSubscription();
+        if (subscription) {
+          await subscription.unsubscribe();
+          console.log('[PWA Service] Desincrito com sucesso no PushManager.');
+        }
+      } catch (err) {
+        console.warn('[PWA Service] Erro ao desinscrever nativamente:', err);
+      }
+    }
   }
 
   static async scheduleSimulatedPush(title: string, body: string, delayMs: number = 5000): Promise<boolean> {
@@ -64,6 +88,9 @@ export class PWAService {
     if (typeof window === 'undefined') {
       return null;
     }
+
+    // Ao registrar novamente, habilitamos a flag de notificações push
+    localStorage.removeItem('tdc_pwa_push_notifications_enabled');
 
     const hasServiceWorker = 'serviceWorker' in navigator;
     const hasNotification = 'Notification' in window;
