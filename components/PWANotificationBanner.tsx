@@ -74,21 +74,29 @@ export default function PWANotificationBanner() {
         setStatus('success');
         localStorage.setItem('notification_first_visit_prompt_shown', 'true');
 
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.ready.then((registration) => {
-            registration.showNotification('Permissão Concedida! 🔔', {
-              body: 'Você agora receberá notificações push em segundo plano para eventos e tarefas importantes.',
-              icon: '/icon-192x192.png',
-              badge: '/icon-192x192.png',
-              tag: 'pwa-permission',
-              vibrate: [100, 50, 100],
-              data: {
-                url: '/notificacoes'
-              }
-            } as any);
-          }).catch((err) => {
-            console.warn('[PWA Banner] Erro ao disparar notificação com service worker:', err);
-          });
+        // Só dispara a notificação real se o navegador realmente concedeu permissão nativa.
+        // Em modo de simulação/iframe (fallbackMode) a permissão nativa não existe e
+        // chamar showNotification lançaria "No notification permission has been granted".
+        const hasNativePermission =
+          typeof Notification !== 'undefined' && Notification.permission === 'granted';
+
+        if ('serviceWorker' in navigator && hasNativePermission) {
+          navigator.serviceWorker.ready
+            .then((registration) => {
+              return registration.showNotification('Permissão Concedida! 🔔', {
+                body: 'Você agora receberá notificações push em segundo plano para eventos e tarefas importantes.',
+                icon: '/icon-192x192.png',
+                badge: '/icon-192x192.png',
+                tag: 'pwa-permission',
+                vibrate: [100, 50, 100],
+                data: {
+                  url: '/notificacoes'
+                }
+              } as any);
+            })
+            .catch((err) => {
+              console.warn('[PWA Banner] Erro ao disparar notificação com service worker:', err);
+            });
         }
       } else {
         setStatus('denied');
