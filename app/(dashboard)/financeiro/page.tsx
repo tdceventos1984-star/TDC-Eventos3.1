@@ -20,7 +20,7 @@ import {
 import { useAppContext, Inscricao, Evento, User } from '@/contexts/AppContext';
 
 export default function FinanceiroPage() {
-  const { inscricoes, eventos, users, updateInscricao } = useAppContext();
+  const { inscricoes, eventos, users, updateInscricao, currentUser } = useAppContext();
   const [filterType, setFilterType] = useState('all');
 
   // Calculate metrics
@@ -29,7 +29,7 @@ export default function FinanceiroPage() {
   // Create mock general transactions alongside event payments
   const combinedTransactions = [
     ...inscricoes.map((insc) => {
-      const user = users.find(u => u.id === insc.userId);
+      const user = users.find(u => u.id === insc.userId) || (currentUser && currentUser.id === insc.userId ? currentUser : null);
       const evento = eventos.find(e => e.id === insc.eventoId);
       return {
         id: insc.id,

@@ -4,6 +4,7 @@ import { useAppContext, Evento } from "@/contexts/AppContext";
 import { Calendar, MapPin, Ticket, Clock, Search, Filter, ChevronDown } from "lucide-react";
 import { useState, useMemo } from "react";
 import { motion } from "motion/react";
+import { isEventExpired } from "./dateUtils";
 
 export default function MembroEventos() {
   const { currentUser, eventos, inscricoes, addInscricao } = useAppContext();
@@ -67,6 +68,12 @@ export default function MembroEventos() {
   }, [eventosDisponiveis, searchTerm, filterType, sortBy]);
 
   const handleInscrever = (evento: Evento) => {
+    // Check if event is expired
+    if (isEventExpired(evento.date)) {
+      alert("Inscrições encerradas: Este evento já venceu!");
+      return;
+    }
+
     // Check if already subscribed
     if (myInscricoes.some(i => i.eventoId === evento.id)) {
       alert("Você já está inscrito neste evento!");
@@ -149,6 +156,7 @@ export default function MembroEventos() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredAndSortedEvents.map(evento => {
           const isSubscribed = myInscricoes.some(i => i.eventoId === evento.id);
+          const isExpired = isEventExpired(evento.date);
           
           return (
             <div key={evento.id} className="bg-surface-container border border-white/5 rounded-2xl overflow-hidden hover:border-primary/50 transition-colors group">
@@ -162,6 +170,11 @@ export default function MembroEventos() {
                      Inscrito
                    </div>
                  )}
+                 {!isSubscribed && isExpired && (
+                   <div className="absolute top-3 right-3 bg-red-600 text-white px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-lg">
+                     Evento Vencido
+                   </div>
+                 )}
               </div>
               <div className="p-5 space-y-4">
                 <div>
@@ -171,7 +184,9 @@ export default function MembroEventos() {
                 <div className="space-y-2 text-sm text-on-surface-variant">
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-primary" />
-                    <span>{evento.date}</span>
+                    <span className={isExpired ? 'text-red-400 font-semibold' : ''}>
+                      {evento.date} {isExpired && '(Vencido)'}
+                    </span>
                   </div>
 
                   {evento.location && (
@@ -190,14 +205,16 @@ export default function MembroEventos() {
                 
                 <button 
                   onClick={() => setSelectedEvent(evento)}
-                  disabled={isSubscribed}
+                  disabled={isSubscribed || isExpired}
                   className={`w-full py-2.5 rounded-lg font-bold text-sm transition-colors ${
                     isSubscribed 
                       ? 'bg-surface border border-white/10 text-on-surface-variant cursor-not-allowed' 
-                      : 'bg-primary text-on-primary hover:bg-primary/90'
+                      : isExpired
+                        ? 'bg-red-500/10 border border-red-500/20 text-red-400 cursor-not-allowed opacity-60'
+                        : 'bg-primary text-on-primary hover:bg-primary/90'
                   }`}
                 >
-                  {isSubscribed ? 'Já Inscrito' : (evento.type === 'pago' ? 'Comprar Ingresso' : 'Confirmar Presença')}
+                  {isSubscribed ? 'Já Inscrito' : isExpired ? 'Evento Vencido' : (evento.type === 'pago' ? 'Comprar Ingresso' : 'Confirmar Presença')}
                 </button>
               </div>
             </div>

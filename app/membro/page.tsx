@@ -5,6 +5,7 @@ import { Ticket, Calendar, Banknote, Plus, CheckSquare, Heart, MessageCircle, X 
 import Link from "next/link";
 import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { isEventExpired } from "./eventos/dateUtils";
 
 export default function MembroHome() {
   const { currentUser, eventos, inscricoes } = useAppContext();
@@ -12,7 +13,7 @@ export default function MembroHome() {
   
   const myUserId = currentUser?.id || '4';
   const myInscricoes = inscricoes.filter(i => i.userId === myUserId);
-  const proximosEventos = eventos.filter(e => e.status !== 'FECHADO');
+  const proximosEventos = eventos.filter(e => e.status !== 'FECHADO' && !isEventExpired(e.date));
 
   const quickActions = [
     { icon: CheckSquare, label: "Confirmar Presença", color: "bg-green-500", href: "/membro/eventos" },

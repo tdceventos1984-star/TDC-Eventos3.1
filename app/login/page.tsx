@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { useAppContext } from '@/contexts/AppContext';
 import { 
   Mail, 
   Lock, 
@@ -19,6 +20,18 @@ import {
 
 export default function LoginPage() {
   const router = useRouter();
+  const { currentUser } = useAppContext();
+  
+  // Auto redirect if user is already logged in
+  useEffect(() => {
+    if (currentUser) {
+      if (currentUser.profile === 'MEMBRO') {
+        router.push('/membro');
+      } else {
+        router.push('/');
+      }
+    }
+  }, [currentUser, router]);
   
   const [mode, setMode] = useState<'login' | 'cadastro'>('login');
   const [showPassword, setShowPassword] = useState(false);
@@ -54,6 +67,27 @@ export default function LoginPage() {
     if (!isSupabaseConfigured()) {
       setTimeout(() => {
         setIsLoading(false);
+
+        // Check if there is a registered user with this email and password
+        let matchedUser = null;
+        try {
+          const registered = localStorage.getItem('tdc_registered_users');
+          const existing = registered ? JSON.parse(registered) : [];
+          matchedUser = existing.find((u: any) => u.email === email.toLowerCase().trim() && u.password === password);
+        } catch (e) {
+          console.warn('Failed to read registered local users:', e);
+        }
+
+        if (matchedUser) {
+          localStorage.setItem('mock_user', JSON.stringify(matchedUser));
+          setSuccess(`Bem-vindo, ${matchedUser.name}! Redirecionando...`);
+          setTimeout(() => {
+            window.location.reload();
+          }, 800);
+          return;
+        }
+
+        // Default developer bypass fallback
         const nameFromEmail = email.split('@')[0];
         const formattedName = nameFromEmail.charAt(0).toUpperCase() + nameFromEmail.slice(1);
         const mockUserObj = {
@@ -116,13 +150,29 @@ export default function LoginPage() {
     if (!isSupabaseConfigured()) {
       setTimeout(() => {
         setIsLoading(false);
-        setSuccess('Conta Local de demonstração criada com sucesso! Redirecionando...');
+        try {
+          const registered = localStorage.getItem('tdc_registered_users');
+          const existing = registered ? JSON.parse(registered) : [];
+          const newUser = {
+            id: `user-membro-${Math.floor(1000 + Math.random() * 9000)}`,
+            name,
+            email: email.toLowerCase().trim(),
+            password,
+            profile: 'MEMBRO',
+            status: 'ATIVO',
+            onlineStatus: 'ONLINE'
+          };
+          localStorage.setItem('tdc_registered_users', JSON.stringify([...existing, newUser]));
+        } catch (e) {
+          console.warn('Failed to register user locally:', e);
+        }
+        setSuccess('Conta de Usuário Comum criada com sucesso! Redirecionando...');
         setTimeout(() => {
           setMode('login');
           setPassword('');
           setConfirmPassword('');
           setSuccess('');
-        }, 1200);
+        }, 1500);
       }, 1000);
       return;
     }
@@ -134,7 +184,7 @@ export default function LoginPage() {
         options: {
           data: {
             fullname: name,
-            profile: 'ADMINISTRADOR',
+            profile: 'MEMBRO',
           }
         }
       });

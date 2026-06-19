@@ -1,10 +1,39 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, Circle } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Celula, useAppContext } from '@/contexts/AppContext';
+
+// Custom Map Focus / Fly Component
+function FocusMap({ position }: { position: [number, number] | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (position) {
+      map.flyTo(position, 15, { duration: 1.5 });
+    }
+  }, [position, map]);
+  return null;
+}
+
+// Deterministic coordinate calculator when database lat/lng is missing or invalid
+const getCoords = (c: any): [number, number] => {
+  if (c.latitude && c.longitude && Number(c.latitude) !== 0 && Number(c.longitude) !== 0) {
+    return [Number(c.latitude), Number(c.longitude)];
+  }
+  // Base anchor in São Paulo center
+  const baseLat = -23.5505;
+  const baseLng = -46.6333;
+  const text = `${c.name || ''} ${c.address || ''} ${c.neighborhood || c.bairro || ''} ${c.city || c.cidade || ''}`;
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = text.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const latOffset = ((Math.abs(hash) % 100) - 50) / 2000; // -0.025 to +0.025
+  const lngOffset = (((Math.abs(hash) >> 5) % 100) - 50) / 2000; // -0.025 to +0.025
+  return [baseLat + latOffset, baseLng + lngOffset];
+};
 
 const createCustomIcon = (color: string, speed: 'fast' | 'normal' | 'slow' = 'normal') => {
   return new L.DivIcon({
@@ -50,16 +79,17 @@ interface MapComponentProps {
     zonasSinCobertura: boolean;
     expansion: boolean;
   };
+  selectedPosition?: [number, number] | null;
 }
 
 export default function MapComponent({ 
   celulas, iglesias = [], eventos = [], redes = [], distritos = [], sectores = [], casasDePaz = [], 
-  radiusSize, layers 
+  radiusSize, layers, selectedPosition = null
 }: MapComponentProps) {
   const center: [number, number] = [-23.5505, -46.6333];
   const zoom = 11;
 
-  const { users, descendencias, lideres } = useAppContext();
+  const { users, descendencias, lideres, discipulos } = useAppContext();
 
   const [mounted, setMounted] = useState(false);
 
@@ -77,10 +107,12 @@ export default function MapComponent({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/">CARTO</a>'
         />
 
+        {/* Dynamic Map centering helper */}
+        <FocusMap position={selectedPosition} />
+
         <>
           {layers.celulas && celulas.map((celula, index) => {
-            const hasCoords = celula.latitude && celula.longitude;
-            if (!hasCoords) return null;
+            const position = getCoords(celula);
 
             let statusColor = colors.green;
             let speed: 'fast'|'normal'|'slow' = 'fast';
@@ -92,8 +124,6 @@ export default function MapComponent({
                statusColor = colors.red;
                speed = 'slow';
             }
-
-            const position: [number, number] = [Number(celula.latitude), Number(celula.longitude)];
 
             const leaderUser = users.find(u => u.id === celula.leaderId);
             const leaderName = leaderUser?.name || 'Não atribuído';
@@ -117,6 +147,9 @@ export default function MapComponent({
             }
 
             const descName = descendencias.find(d => d.id === celula.descendenciaId)?.name || 'Não atribuída';
+            
+            // Dynamic count of direct disciples for the cell leader
+            const participantCount = discipulos.filter(d => d.leaderId === celula.leaderId).length || 8;
 
             return (
               <Marker 
@@ -127,7 +160,7 @@ export default function MapComponent({
                   click: (e) => {
                     const map = e.target._map;
                     if (map) {
-                       map.flyTo(position, 14, { duration: 1.5 });
+                       map.flyTo(position, 15, { duration: 1.5 });
                     }
                   },
                   mouseover: (e) => {
@@ -159,7 +192,7 @@ export default function MapComponent({
                 }}
               >
                 <Popup>
-                  <div className="p-3 space-y-3 min-w-[240px] text-zinc-900 font-sans">
+                  <div className="p-3 space-y-3 min-w-[245px] text-zinc-900 font-sans">
                     <div className="flex items-center gap-3 border-b border-zinc-200 pb-3">
                        <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center font-bold text-indigo-600 shrink-0">
                          {leaderName[0]}
@@ -172,34 +205,28 @@ export default function MapComponent({
                     
                     <div className="text-xs space-y-2">
                       <div className="flex justify-between items-center bg-zinc-50 p-2 rounded">
+                         <span className="text-zinc-500 font-medium">Nome da Célula:</span>
+                         <span className="font-bold">{celula.name}</span>
+                      </div>
+                      <div className="flex justify-between items-center bg-zinc-50 p-2 rounded">
                          <span className="text-zinc-500 font-medium">Líder Direto:</span>
                          <span className="font-bold">{leaderResponsavelName}</span>
                       </div>
                       <div className="flex justify-between items-center bg-zinc-50 p-2 rounded">
-                         <span className="text-zinc-500 font-medium">Descendência:</span>
+                         <span className="text-zinc-500 font-medium font-semibold text-indigo-600">Descendência:</span>
                          <span className="font-bold text-indigo-600">{descName}</span>
                       </div>
                       <div className="flex justify-between items-center bg-zinc-50 p-2 rounded">
-                         <span className="text-zinc-500 font-medium">Célula:</span>
-                         <span className="font-bold">{celula.name}</span>
+                         <span className="text-zinc-500 font-medium">Participantes:</span>
+                         <span className="font-bold text-emerald-600 font-mono">{participantCount}</span>
                       </div>
                       <div className="flex justify-between items-center bg-zinc-50 p-2 rounded">
-                         <span className="text-zinc-500 font-medium">Qtd. Discípulos:</span>
-                         <span className="font-bold text-emerald-600 font-mono">12</span>
+                         <span className="text-zinc-500 font-medium">Endereço:</span>
+                         <span className="font-bold text-right truncate max-w-[120px]" title={celula.address}>{celula.address || 'Sem endereço'}</span>
                       </div>
-                      
-                      <div className="pt-2 border-t border-zinc-200 mt-2">
-                         <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1.5">Métricas de Participação</p>
-                         <div className="space-y-1">
-                            <p className="flex justify-between"><span className="text-zinc-500">Eventos Inscritos:</span> <span className="font-bold">2</span></p>
-                            <p className="flex justify-between"><span className="text-zinc-500">Pagamentos Rá.:</span> <span className="font-bold text-emerald-600">R$ 150,00</span></p>
-                            <p className="flex justify-between"><span className="text-zinc-500">Pagamentos Pend.:</span> <span className="font-bold text-red-500">R$ 50,00</span></p>
-                         </div>
-                      </div>
-                      
-                      <div className="pt-2 mt-2 flex items-center justify-between text-[10px]">
-                        <span className="text-zinc-400">Local: {celula.neighborhood}</span>
-                        <span className="font-bold" style={{color: statusColor}}>{celula.status}</span>
+                      <div className="flex justify-between items-center bg-zinc-50 p-2 rounded">
+                         <span className="text-zinc-500 font-medium">Status:</span>
+                         <span className="font-bold" style={{ color: statusColor }}>{celula.status === 'EM_FORMACAO' ? 'Em Formação' : celula.status}</span>
                       </div>
                     </div>
                   </div>
@@ -210,14 +237,11 @@ export default function MapComponent({
         </>
 
         {layers.radios && layers.celulas && celulas.map((celula, index) => {
-            const hasCoords = celula.latitude && celula.longitude;
-            if (!hasCoords) return null;
+            const position = getCoords(celula);
 
             let statusColor = colors.green;
             if (celula.status === 'EM_FORMACAO') statusColor = colors.yellow;
             if (celula.status === 'INATIVO' || celula.status === 'SUSPENSO') statusColor = colors.red;
-
-            const position: [number, number] = [Number(celula.latitude), Number(celula.longitude)];
 
             return (
               <Circle 

@@ -221,7 +221,7 @@ const mockUsers: User[] = [
   { id: '1', name: 'Pastor Principal', email: 'pastor@tdc.com', phone: '11999999999', profile: 'PASTOR', status: 'ATIVO', document: '111.111.111-11', onlineStatus: 'ONLINE' },
   { id: '2', name: 'Geraldo Martins', email: 'geraldo@tdc.com', phone: '11988888888', profile: 'LIDER', status: 'ATIVO', document: '222.222.222-22', descendenciaId: '1', onlineStatus: 'OCUPADO' },
   { id: '3', name: 'Wallison Oliveira', email: 'wallison@tdc.com', phone: '11977777777', profile: 'LIDER', status: 'ATIVO', document: '333.333.333-33', descendenciaId: '1', liderPrincipalId: '2', onlineStatus: 'ONLINE' },
-  { id: '4', name: 'João Silva', email: 'joao@tdc.com', phone: '11966666666', profile: 'DISCIPULO', status: 'EM_FORMACAO', document: '444.444.444-44', leaderId: '2', celulaId: '1', descendenciaId: '1', liderPrincipalId: '2', onlineStatus: 'ONLINE' },
+  { id: '4', name: 'Juan Gómez', email: 'juan.gomez@tdc.com', phone: '11966666666', profile: 'ADMINISTRADOR', status: 'ATIVO', document: '444.444.444-44', leaderId: '2', celulaId: '1', descendenciaId: '1', liderPrincipalId: '2', onlineStatus: 'ONLINE' },
   { id: '5', name: 'Maria Souza', email: 'maria@tdc.com', phone: '11955555555', profile: 'MEMBRO', status: 'ATIVO', document: '555.555.555-55', leaderId: '3', celulaId: '2', descendenciaId: '1', liderPrincipalId: '2', onlineStatus: 'AUSENTE' },
 ];
 
@@ -742,6 +742,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       
       await loadAllData();
 
+      // Log successful sync under Logs de Auditoria
+      addAuditLog(
+        'Sincronização PWA',
+        'Aplicativo',
+        `Sincronização de dados offline realizada com sucesso. Volume de ações sincronizadas: ${queue.length} item(ns).`,
+        'SUCESSO'
+      );
+
       if (typeof window !== 'undefined') {
         const event = new CustomEvent('sync-completed', { detail: { count: queue.length } });
         window.dispatchEvent(event);
@@ -760,16 +768,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     setDbLoading(true);
-    console.log('[Supabase] Initializing data load from real database...');
+    console.log('[Supabase] Initializing parallel data load from real database...');
 
     try {
-      // 1. Fetch Users
-      try {
-        const { data: usersData, error: usersErr } = await supabase.from('users').select('*');
-        if (usersErr) {
-          console.warn('Notice/Error loading users:', usersErr.message);
-        } else if (usersData && usersData.length > 0) {
-          setUsers(usersData.map((u: any) => ({
+      // Execute all 13 independent queries in parallel to drastically improve loading time
+      const p1 = supabase.from('users').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setUsers(res.data.map((u: any) => ({
             id: u.id,
             name: u.name,
             email: u.email,
@@ -791,16 +796,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
             cidade: u.cidade || '',
             estado: u.estado || ''
           })));
+        } else if (res.error) {
+          console.warn('Notice/Error loading users:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying users table (skipped or offline):', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying users table:', e));
 
-      // 2. Fetch Descendencias
-      try {
-        const { data: descData, error: descErr } = await supabase.from('descendencias').select('*');
-        if (!descErr && descData && descData.length > 0) {
-          setDescendencias(descData.map((d: any) => ({
+      const p2 = supabase.from('descendencias').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setDescendencias(res.data.map((d: any) => ({
             id: d.id,
             name: d.name,
             principalLeaderId: d.principal_leader_id || '',
@@ -808,18 +811,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
             createdAt: d.created_at ? d.created_at.split('T')[0] : '',
             observations: d.observations || '',
           })));
-        } else if (descErr) {
-          console.warn('Notice/Error loading descendencias:', descErr.message);
+        } else if (res.error) {
+          console.warn('Notice/Error loading descendencias:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying descendencias table:', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying descendencias table:', e));
 
-      // 3. Fetch Lideres
-      try {
-        const { data: lidData, error: lidErr } = await supabase.from('lideres').select('*');
-        if (!lidErr && lidData && lidData.length > 0) {
-          setLideres(lidData.map((l: any) => ({
+      const p3 = supabase.from('lideres').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setLideres(res.data.map((l: any) => ({
             id: l.id,
             userId: l.user_id,
             descendenciaId: l.descendencia_id,
@@ -827,18 +826,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
             promotionDate: l.promotion_date ? l.promotion_date.split('T')[0] : '',
             status: l.status || 'ATIVO'
           })));
-        } else if (lidErr) {
-          console.warn('Notice/Error loading lideres:', lidErr.message);
+        } else if (res.error) {
+          console.warn('Notice/Error loading lideres:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying lideres table:', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying lideres table:', e));
 
-      // 4. Fetch Celulas
-      try {
-        const { data: celData, error: celErr } = await supabase.from('celulas').select('*');
-        if (!celErr && celData && celData.length > 0) {
-          setCelulas(celData.map((c: any) => ({
+      const p4 = supabase.from('celulas').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setCelulas(res.data.map((c: any) => ({
             id: c.id,
             name: c.name,
             leaderId: c.leader_id || '',
@@ -860,35 +855,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
             cidade: c.cidade || '',
             estado: c.estado || ''
           })));
-        } else if (celErr) {
-          console.warn('Notice/Error loading celulas:', celErr.message);
+        } else if (res.error) {
+          console.warn('Notice/Error loading celulas:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying celulas table:', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying celulas table:', e));
 
-      // 5. Fetch Discipulos
-      try {
-        const { data: discData, error: discErr } = await supabase.from('discipulos').select('*');
-        if (!discErr && discData && discData.length > 0) {
-          setDiscipulos(discData.map((d: any) => ({
+      const p5 = supabase.from('discipulos').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setDiscipulos(res.data.map((d: any) => ({
             id: d.id,
             userId: d.user_id,
             leaderId: d.leader_id,
             status: d.status || 'ATIVO'
           })));
-        } else if (discErr) {
-          console.warn('Notice/Error loading discipulos:', discErr.message);
+        } else if (res.error) {
+          console.warn('Notice/Error loading discipulos:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying discipulos table:', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying discipulos table:', e));
 
-      // 6. Fetch Eventos
-      try {
-        const { data: evData, error: evErr } = await supabase.from('events').select('*');
-        if (!evErr && evData && evData.length > 0) {
-          setEventos(evData.map((e: any) => ({
+      const p6 = supabase.from('events').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setEventos(res.data.map((e: any) => ({
             id: e.id,
             name: e.name || e.title || '',
             location: e.location || '',
@@ -903,36 +890,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
             type: e.type || 'livre',
             description: e.description || '',
           })));
-        } else if (evErr) {
-          console.warn('Notice/Error loading events:', evErr.message);
+        } else if (res.error) {
+          console.warn('Notice/Error loading events:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying events table:', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying events table:', e));
 
-      // 7. Fetch Registrations / Inscricoes
-      try {
-        const { data: regData, error: regErr } = await supabase.from('registrations').select('*');
-        if (!regErr && regData && regData.length > 0) {
-          setInscricoes(regData.map((r: any) => ({
+      const p7 = supabase.from('registrations').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setInscricoes(res.data.map((r: any) => ({
             id: r.id,
             eventoId: r.event_id,
             userId: r.user_id,
             statusPagamento: r.status_pagamento || 'PENDENTE',
             valorPago: Number(r.valor_pago || 0)
           })));
-        } else if (regErr) {
-          console.warn('Notice/Error loading registrations:', regErr.message);
+        } else if (res.error) {
+          console.warn('Notice/Error loading registrations:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying registrations table:', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying registrations table:', e));
 
-      // 8. Fetch Messages
-      try {
-        const { data: msgData, error: msgErr } = await supabase.from('messages').select('*');
-        if (!msgErr && msgData && msgData.length > 0) {
-          setMessages(msgData.map((m: any) => ({
+      const p8 = supabase.from('messages').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setMessages(res.data.map((m: any) => ({
             id: m.id,
             senderId: m.sender_id,
             receiverId: m.receiver_id,
@@ -942,73 +921,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
             type: m.type || 'TEXT',
             fileUrl: m.file_url,
           })));
-        } else if (msgErr) {
-          console.warn('Notice/Error loading messages:', msgErr.message);
+        } else if (res.error) {
+          console.warn('Notice/Error loading messages:', res.error.message);
         }
-      } catch (e) {
-        console.warn('Notice/Error querying messages table:', e);
-      }
+      }).catch((e: any) => console.warn('Notice/Error querying messages table:', e));
 
-      // 9. Fetch Roles
-      try {
-        const { data: rData, error: rErr } = await supabase.from('roles').select('*');
-        if (!rErr && rData && rData.length > 0) {
-          setRoles(rData.map((r: any) => ({
+      const p9 = supabase.from('roles').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setRoles(res.data.map((r: any) => ({
             id: r.id,
             name: r.name,
             description: r.description
           })));
         }
-      } catch (e) {
-        console.warn('Roles table query skipped or failed:', e);
-      }
+      }).catch((e: any) => console.warn('Roles table query skipped or failed:', e));
 
-      // 10. Fetch Permissions
-      try {
-        const { data: pData, error: pErr } = await supabase.from('permissions').select('*');
-        if (!pErr && pData && pData.length > 0) {
-          setPermissions(pData.map((p: any) => ({
+      const p10 = supabase.from('permissions').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setPermissions(res.data.map((p: any) => ({
             id: p.id,
             module: p.module,
             action: p.action,
             description: p.description
           })));
         }
-      } catch (e) {
-        console.warn('Permissions table query skipped or failed:', e);
-      }
+      }).catch((e: any) => console.warn('Permissions table query skipped or failed:', e));
 
-      // 11. Fetch Role Permissions
-      try {
-        const { data: rpData, error: rpErr } = await supabase.from('role_permissions').select('*');
-        if (!rpErr && rpData && rpData.length > 0) {
-          setRolePermissions(rpData.map((rp: any) => ({
+      const p11 = supabase.from('role_permissions').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setRolePermissions(res.data.map((rp: any) => ({
             roleId: rp.role_id,
             permissionId: rp.permission_id
           })));
         }
-      } catch (e) {
-        console.warn('Role Permissions table query skipped or failed:', e);
-      }
+      }).catch((e: any) => console.warn('Role Permissions table query skipped or failed:', e));
 
-      // 12. Fetch User Roles
-      try {
-        const { data: urData, error: urErr } = await supabase.from('user_roles').select('*');
-        if (!urErr && urData && urData.length > 0) {
-          setUserRoles(urData.map((ur: any) => ({
+      const p12 = supabase.from('user_roles').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setUserRoles(res.data.map((ur: any) => ({
             userId: ur.user_id,
             roleId: ur.role_id
           })));
         }
-      } catch (e) {
-        console.warn('User Roles table query skipped or failed:', e);
-      }
+      }).catch((e: any) => console.warn('User Roles table query skipped or failed:', e));
 
-      // 13. Fetch Colaboradores
-      try {
-        const { data: colData, error: colErr } = await supabase.from('colaboradores').select('*');
-        if (!colErr && colData && colData.length > 0) {
-          setColaboradores(colData.map((c: any) => ({
+      const p13 = supabase.from('colaboradores').select('*').then((res: any) => {
+        if (!res.error && res.data && res.data.length > 0) {
+          setColaboradores(res.data.map((c: any) => ({
             id: c.id,
             nome: c.nome,
             email: c.email,
@@ -1019,9 +978,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             createdAt: c.created_at ? c.created_at.split('T')[0] : ''
           })));
         }
-      } catch (e) {
-        console.warn('Colaboradores table query skipped or failed:', e);
-      }
+      }).catch((e: any) => console.warn('Colaboradores table query skipped or failed:', e));
+
+      await Promise.all([p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13]);
     } catch (err) {
       console.error('Error loading Supabase data:', err);
     } finally {
@@ -1079,12 +1038,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCurrentUser(mappedUser);
       } else {
         const defaultName = session.user.user_metadata?.fullname || session.user.user_metadata?.name || session.user.email?.split('@')[0] || 'Usuário';
+        const defaultProfile = session.user.user_metadata?.profile || 'MEMBRO';
         const newUserObj = {
           id: session.user.id,
           name: defaultName,
           email: session.user.email!,
           phone: '',
-          profile: 'ADMINISTRADOR',
+          profile: defaultProfile,
           status: 'ATIVO',
           online_status: 'ONLINE'
         };
@@ -1107,7 +1067,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             name: defaultName,
             email: session.user.email!,
             phone: '',
-            profile: 'ADMINISTRADOR',
+            profile: defaultProfile as any,
             status: 'ATIVO',
             onlineStatus: 'ONLINE'
           });
@@ -1148,7 +1108,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').then((reg) => {
         console.log('[App] Service Worker registrado oficialmente com o escopo:', reg.scope);
-      }).catch((err) => {
+      }).catch((err: any) => {
         console.error('[App] Falha ao registrar Service Worker do PWA:', err);
       });
     }
@@ -1170,23 +1130,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     supabase.auth.getSession().then((res: any) => {
       handleAuthSession(res?.data?.session || null);
+    }).catch((err: any) => {
+      console.warn('[App] Failed to get Supabase session on init:', err);
+      handleAuthSession(null);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event: any, session: any) => {
-      handleAuthSession(session);
-    });
+    let subscription: any = null;
+    try {
+      const res = supabase.auth.onAuthStateChange((_event: any, session: any) => {
+        handleAuthSession(session);
+      });
+      subscription = res?.data?.subscription;
+    } catch (err) {
+      console.warn('[App] Failed to subscribe to auth state changes:', err);
+    }
 
     return () => {
-      subscription.unsubscribe();
+      if (subscription && typeof subscription.unsubscribe === 'function') {
+        subscription.unsubscribe();
+      }
     };
   }, []);
+
+  useEffect(() => {
+    if (currentUser) {
+      // Garantir vinculação automática de inscrições e perfil de joao castro / usuário ativo local
+      setInscricoes(prev => prev.map(i => i.userId === '4' ? { ...i, userId: currentUser.id } : i));
+      setUsers(prev => {
+        const exists = prev.some(u => u.id === currentUser.id);
+        if (!exists) {
+          return prev.map(u => u.id === '4' ? { ...u, id: currentUser.id, name: currentUser.name, email: currentUser.email, document: currentUser.document || u.document } : u);
+        } else {
+          return prev.map(u => (u.id === '4' || u.id === currentUser.id) ? { ...u, name: currentUser.name, email: currentUser.email, document: currentUser.document || u.document } : u);
+        }
+      });
+    }
+  }, [currentUser]);
 
   useEffect(() => {
     if (currentUser && isSupabaseConfigured()) {
       loadAllData().then(() => {
         if (typeof navigator !== 'undefined' && navigator.onLine) {
-          syncQueueWithSupabase();
+          syncQueueWithSupabase().catch((err: any) => {
+            console.warn('[App] Failed to auto sync queue:', err);
+          });
         }
+      }).catch((err: any) => {
+        console.error('[App] Failed to load data from Supabase:', err);
       });
     }
   }, [currentUser]);
@@ -1195,7 +1185,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined') {
       const handleOnline = () => {
         console.log('[App] Network is online, starting background sync...');
-        syncQueueWithSupabase();
+        syncQueueWithSupabase().catch((err: any) => {
+          console.warn('[App] Failed to sync queue on network online:', err);
+        });
       };
       
       const handleOffline = () => {
@@ -1209,7 +1201,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateQueueLength();
 
       if (navigator.onLine && isSupabaseConfigured() && currentUser) {
-        syncQueueWithSupabase();
+        syncQueueWithSupabase().catch((err: any) => {
+          console.warn('[App] Failed to sync queue during init checklist:', err);
+        });
       }
 
       return () => {
@@ -1942,7 +1936,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoles(prev => [...prev, newRole]);
     if (isSupabaseConfigured()) {
       supabase.from('roles').insert([{ id: newId, name: role.name, description: role.description }])
-        .then(({ error }: any) => { if (error) console.error('Error insert role:', error); });
+        .then(({ error }: any) => { if (error) console.error('Error insert role:', error); })
+        .catch((err: any) => { console.warn('Failed to insert role (offline or error):', err); });
     }
   };
 
@@ -2081,6 +2076,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         status: colab.status
       }]).then(({ error }: any) => {
         if (error) console.error('Error insert colaborador:', error);
+      }).catch((err: any) => {
+        console.warn('Failed to insert colaborador (offline or error):', err);
       });
     }
   };
@@ -2099,6 +2096,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       supabase.from('colaboradores').update(updateParams).eq('id', id).then(({ error }: any) => {
         if (error) console.error('Error update colaborador:', error);
+      }).catch((err: any) => {
+        console.warn('Failed to update colaborador (offline or error):', err);
       });
     }
   };
@@ -2109,6 +2108,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (isSupabaseConfigured()) {
       supabase.from('colaboradores').delete().eq('id', id).then(({ error }: any) => {
         if (error) console.error('Error delete colaborador:', error);
+      }).catch((err: any) => {
+        console.warn('Failed to delete colaborador (offline or error):', err);
       });
     }
   };

@@ -80,3 +80,82 @@ self.addEventListener('fetch', (event: FetchEvent) => {
     );
   }
 });
+
+// Listener para Push Notifications reais ou simuladas
+self.addEventListener('push', (event: any) => {
+  console.log('[Service Worker] push event received', event);
+  let payload = { title: 'TDC Eventos G12', body: 'Nova atualização disponível!' };
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch (e) {
+      payload.body = event.data.text();
+    }
+  }
+
+  const options: any = {
+    body: payload.body,
+    icon: '/logo-192.png',
+    badge: '/logo-192.png',
+    vibrate: [100, 50, 100],
+    data: {
+      dateOfArrival: Date.now(),
+      primaryKey: '2'
+    }
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, options)
+  );
+});
+
+// Listener para mensagens especiais enviadas pela aplicação (como simulação de push com timer)
+self.addEventListener('message', (event: any) => {
+  console.log('[Service Worker] message received', event.data);
+  if (event.data && event.data.type === 'SCHEDULE_SIMULATED_PUSH') {
+    const { title, body, delay } = event.data;
+    
+    // Simula atraso usando setTimeout no Service Worker
+    setTimeout(() => {
+      const options: any = {
+        body: body,
+        icon: '/logo-192.png',
+        badge: '/logo-192.png',
+        vibrate: [200, 100, 200],
+        data: {
+          url: '/notificacoes'
+        }
+      };
+      self.registration.showNotification(title, options);
+    }, delay || 1000);
+  }
+});
+
+// Listener para clique na notificação
+self.addEventListener('notificationclick', (event: any) => {
+  console.log('[Service Worker] notificationclick event', event);
+  event.notification.close();
+
+  const urlToOpen = event.notification.data?.url || '/notificacoes';
+
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      // Se já houver uma aba aberta com o nosso site, foca nela
+      for (const client of windowClients) {
+        if (client.url.includes(self.location.origin) && 'focus' in client) {
+          // Navega para a URL correta e foca
+          if (client.url !== self.location.origin + urlToOpen) {
+            client.navigate(urlToOpen);
+          }
+          return client.focus();
+        }
+      }
+      // Caso contrário, abre uma nova aba
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(urlToOpen);
+      }
+    })
+  );
+});
+

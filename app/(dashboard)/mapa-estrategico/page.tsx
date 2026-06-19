@@ -33,6 +33,9 @@ export default function MapaEstrategicoPage() {
   const [filterDia, setFilterDia] = useState('');
   const [filterHora, setFilterHora] = useState('');
   
+  const [selectedCelulaId, setSelectedCelulaId] = useState('');
+  const [selectedPosition, setSelectedPosition] = useState<[number, number] | null>(null);
+  
   const [radiusSize, setRadiusSize] = useState(1000); // 1km default
   
   const [layers, setLayers] = useState({
@@ -56,12 +59,35 @@ export default function MapaEstrategicoPage() {
     if (filterDescendencia && c.descendenciaId !== filterDescendencia) return false;
     if (filterLider && c.leaderId !== filterLider) return false;
     if (filterStatus && c.status !== filterStatus) return false;
-    if (filterBairro && c.neighborhood !== filterBairro) return false;
-    if (filterCidade && c.city !== filterCidade) return false;
-    if (filterDia && c.meetingDay.toLowerCase() !== filterDia.toLowerCase()) return false;
+    
+    if (filterBairro) {
+      const bVal = (c.neighborhood || c.bairro || '').toLowerCase();
+      if (bVal !== filterBairro.toLowerCase()) return false;
+    }
+    if (filterCidade) {
+      const cVal = (c.city || c.cidade || '').toLowerCase();
+      if (cVal !== filterCidade.toLowerCase()) return false;
+    }
+    
+    if (filterDia && (c.meetingDay || '').toLowerCase() !== filterDia.toLowerCase()) return false;
     if (filterHora && c.meetingTime !== filterHora) return false;
     return true;
   });
+
+  // Helper helper to get coords of a cell
+  const getCoords = (c: any): [number, number] => {
+    if (c.latitude && c.longitude && Number(c.latitude) !== 0 && Number(c.longitude) !== 0) {
+      return [Number(c.latitude), Number(c.longitude)];
+    }
+    const text = `${c.name || ''} ${c.address || ''} ${c.neighborhood || c.bairro || ''} ${c.city || c.cidade || ''}`;
+    let hash = 0;
+    for (let i = 0; i < text.length; i++) {
+      hash = text.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    const latOffset = ((Math.abs(hash) % 100) - 50) / 2000;
+    const lngOffset = (((Math.abs(hash) >> 5) % 100) - 50) / 2000;
+    return [-23.5505 + latOffset, -46.6333 + lngOffset];
+  };
 
   const celulasAtivas = celulas.filter(c => c.status === 'ATIVO').length;
 
@@ -104,6 +130,30 @@ export default function MapaEstrategicoPage() {
           </h3>
           
           <div className="space-y-3">
+            {/* Foco Automático de Célula */}
+            <div>
+              <label className="block text-[10px] uppercase font-bold text-primary mb-1">Selecionar Célula (Focar no Mapa)</label>
+              <select 
+                value={selectedCelulaId} 
+                onChange={e => {
+                  const id = e.target.value;
+                  setSelectedCelulaId(id);
+                  const found = celulas.find(c => c.id === id);
+                  if (found) {
+                    setSelectedPosition(getCoords(found));
+                  } else {
+                    setSelectedPosition(null);
+                  }
+                }} 
+                className="w-full bg-surface-container border border-primary/40 rounded-md px-2 py-1.5 text-xs font-bold text-white outline-none focus:border-primary"
+              >
+                <option value="">-- Focar na Célula --</option>
+                {filteredCelulas.map(c => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+
             <div>
               <label className="block text-[10px] uppercase font-bold text-on-surface-variant mb-1">Rede (Descendência)</label>
               <select value={filterDescendencia} onChange={e => setFilterDescendencia(e.target.value)} className="w-full bg-surface-container border border-white/10 rounded-md px-2 py-1.5 text-xs outline-none focus:border-primary">
@@ -126,14 +176,14 @@ export default function MapaEstrategicoPage() {
                 <label className="block text-[10px] uppercase font-bold text-on-surface-variant mb-1">Cidade</label>
                 <select value={filterCidade} onChange={e => setFilterCidade(e.target.value)} className="w-full bg-surface-container border border-white/10 rounded-md px-2 py-1.5 text-xs outline-none focus:border-primary">
                   <option value="">Todas</option>
-                  {Array.from(new Set(celulas.map(c => c.city).filter(Boolean))).map(cidade => <option key={cidade} value={cidade}>{cidade}</option>)}
+                  {Array.from(new Set(celulas.map(c => c.city || c.cidade).filter(Boolean))).map(cidade => <option key={cidade} value={cidade}>{cidade}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-[10px] uppercase font-bold text-on-surface-variant mb-1">Bairro</label>
                 <select value={filterBairro} onChange={e => setFilterBairro(e.target.value)} className="w-full bg-surface-container border border-white/10 rounded-md px-2 py-1.5 text-xs outline-none focus:border-primary">
                   <option value="">Todos</option>
-                  {Array.from(new Set(celulas.map(c => c.neighborhood).filter(Boolean))).map(bairro => <option key={bairro} value={bairro}>{bairro}</option>)}
+                  {Array.from(new Set(celulas.map(c => c.neighborhood || c.bairro).filter(Boolean))).map(bairro => <option key={bairro} value={bairro}>{bairro}</option>)}
                 </select>
               </div>
             </div>
@@ -213,6 +263,7 @@ export default function MapaEstrategicoPage() {
           eventos={mockEventos} 
           layers={layers}
           radiusSize={radiusSize}
+          selectedPosition={selectedPosition}
         />
         
         {/* Floating Legends / Overlay Info */}

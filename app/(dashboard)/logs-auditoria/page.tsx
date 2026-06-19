@@ -12,8 +12,10 @@ import {
   AlertTriangle,
   CheckCircle,
   XCircle,
-  Download
+  Download,
+  AlertOctagon
 } from 'lucide-react';
+import { useAppContext } from '@/contexts/AppContext';
 
 interface AuditLog {
   id: string;
@@ -93,39 +95,91 @@ const mockLogs: AuditLog[] = [
     details: 'Tentativa de acessar o módulo Financeiro sem permissão.',
     status: 'FALHA',
     ip: '192.168.1.200'
+  },
+  {
+    id: 'LOG-007',
+    timestamp: '2026-06-10 11:32:05',
+    user: 'Carolina Dias',
+    role: 'Membro',
+    action: 'Falha de Pagamento (Premium)',
+    module: 'Financeiro',
+    details: 'Tentativa de inscrição no TDC Conexão G12 falhou devido a saldo insuficiente no cartão.',
+    status: 'FALHA',
+    ip: '191.220.12.35'
+  },
+  {
+    id: 'LOG-008',
+    timestamp: '2026-06-09 14:12:04',
+    user: 'Pedro Souza',
+    role: 'Membro',
+    action: 'Falha de Pagamento (Premium)',
+    module: 'Financeiro',
+    details: 'Cartão recusado pelo banco emissor na compra do ingresso premium para o Workshop Ministerial.',
+    status: 'FALHA',
+    ip: '187.104.9.22'
   }
 ];
 
 export default function AuditLogsPage() {
+  const { addAuditLog } = useAppContext();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedModule, setSelectedModule] = useState('Todos os Módulos');
   const [selectedStatus, setSelectedStatus] = useState('Todos os Status');
   const [logs, setLogs] = useState<AuditLog[]>(mockLogs);
 
-  useEffect(() => {
+  const loadLogs = () => {
     if (typeof window !== 'undefined') {
       try {
         const stored = localStorage.getItem('tdc_audit_logs');
-        if (stored) {
-          const liveLogs = JSON.parse(stored);
-          const mappedLogs = liveLogs.map((item: any) => ({
-            id: item.id || `LOG-REAL-${Math.floor(Math.random() * 1000)}`,
-            timestamp: item.timestamp || new Date().toISOString(),
-            user: item.user || 'Geraldo Martins',
-            role: item.role || 'LIDER',
-            action: item.action || 'Ação Sockets',
-            module: item.module || 'Chat Realtime',
-            details: item.details || '',
-            status: item.status || 'SUCESSO',
-            ip: item.ip || '127.0.0.1'
-          }));
-          setLogs([...mappedLogs, ...mockLogs]);
-        }
+        const liveLogs = stored ? JSON.parse(stored) : [];
+        const mappedLogs = liveLogs.map((item: any) => ({
+          id: item.id || `LOG-REAL-${Math.floor(Math.random() * 1000)}`,
+          timestamp: item.timestamp || new Date().toISOString(),
+          user: item.user || 'Geraldo Martins',
+          role: item.role || 'LIDER',
+          action: item.action || 'Ação Sockets',
+          module: item.module || 'Chat Realtime',
+          details: item.details || '',
+          status: item.status || 'SUCESSO',
+          ip: item.ip || '127.0.0.1'
+        }));
+        setLogs([...mappedLogs, ...mockLogs]);
       } catch (e) {
         console.error('Failed to parse logs from localStorage', e);
       }
     }
+  };
+
+  useEffect(() => {
+    loadLogs();
   }, []);
+
+  const handleSimulatePaymentFailure = async () => {
+    const names = ['Mateus Neves', 'Beatriz Castelo', 'Tiago Abreu', 'Júlia Nogueira'];
+    const events = ['Encuentro com Deus', 'Conquistadores', 'Congressos Alinhamento', 'Retiros Jovem'];
+    const randomName = names[Math.floor(Math.random() * names.length)];
+    const randomEvent = events[Math.floor(Math.random() * events.length)];
+    const details = `Tentativa de pagamento recusada: Inscrição Premium de ${randomName} no evento "${randomEvent}" falhou. Detalhe: Cartão com saldo insuficiente ou recusado pelo emissor.`;
+    
+    if (addAuditLog) {
+      await addAuditLog('Falha de Pagamento (Premium)', 'Financeiro', details, 'FALHA');
+      loadLogs();
+    } else {
+      // Fallback local state save if context function is not loaded
+      const newEntry = {
+        id: `LOG-SM-${Math.floor(100000 + Math.random() * 900000)}`,
+        timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+        user: randomName,
+        role: 'Membro',
+        action: 'Falha de Pagamento (Premium)',
+        module: 'Financeiro',
+        details: details,
+        status: 'FALHA',
+        ip: '186.204.4.15'
+      };
+      setLogs(prev => [newEntry, ...prev]);
+    }
+  };
 
   const handleExport = () => {
     try {
@@ -141,30 +195,56 @@ export default function AuditLogsPage() {
     }
   };
 
+  const handleExportFilteredJSON = () => {
+    try {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(filteredLogs, null, 2));
+      const downloadAnchor = document.createElement('a');
+      downloadAnchor.setAttribute("href", dataStr);
+      downloadAnchor.setAttribute("download", `current_audit_logs_${Date.now()}.json`);
+      document.body.appendChild(downloadAnchor);
+      downloadAnchor.click();
+      downloadAnchor.remove();
+    } catch (err) {
+      console.warn("Failed to trigger automated export path in sandboxed frame.", err);
+    }
+  };
+
   // Filter logs reactively
   const filteredLogs = logs.filter(log => {
     const term = searchTerm.toLowerCase().trim();
     
-    // Search filter matches details, user name, action, or module
-    const matchesSearch = !term || 
-      log.user.toLowerCase().includes(term) ||
-      log.action.toLowerCase().includes(term) ||
-      log.details.toLowerCase().includes(term) ||
-      log.module.toLowerCase().includes(term) ||
-      log.ip.toLowerCase().includes(term);
+    // Check if user typed a numeric or IP-like string (only digits, dots, colons)
+    const isIpOrNumeric = /^[0-9.:]+$/.test(term);
+    
+    let matchesSearch = !term;
+    if (term) {
+      if (isIpOrNumeric) {
+        matchesSearch = log.ip.toLowerCase().includes(term);
+      } else {
+        matchesSearch = 
+          log.user.toLowerCase().includes(term) ||
+          log.action.toLowerCase().includes(term) ||
+          log.details.toLowerCase().includes(term) ||
+          log.module.toLowerCase().includes(term) ||
+          log.ip.toLowerCase().includes(term);
+      }
+    }
 
     // Module filter matching
     let matchesModule = true;
     if (selectedModule !== 'Todos os Módulos') {
       const lm = log.module.toLowerCase();
+      const la = log.action.toLowerCase();
       if (selectedModule === 'Segurança') {
         matchesModule = lm.includes('segurança') || lm.includes('socket') || lm.includes('conexao') || lm.includes('chat');
       } else if (selectedModule === 'Financeiro') {
         matchesModule = lm.includes('pagamentos') || lm.includes('financeiro');
       } else if (selectedModule === 'Eventos') {
         matchesModule = lm.includes('eventos');
+      } else if (selectedModule === 'Sincronização') {
+        matchesModule = lm.includes('sincroniz') || lm.includes('pwa') || lm.includes('sync') || la.includes('sincroniz') || la.includes('sync');
       } else if (selectedModule === 'Usuários') {
-        matchesModule = !lm.includes('eventos') && !lm.includes('financeiro') && !lm.includes('segurança') && !lm.includes('chat');
+        matchesModule = !lm.includes('eventos') && !lm.includes('financeiro') && !lm.includes('segurança') && !lm.includes('chat') && !lm.includes('sincroniz') && !lm.includes('pwa') && !lm.includes('sync');
       } else if (selectedModule === 'Chat Realtime') {
         matchesModule = lm.includes('chat') || lm.includes('sockets');
       } else {
@@ -190,13 +270,32 @@ export default function AuditLogsPage() {
           <h1 className="text-3xl font-bold font-headline mb-2 text-primary">Logs de Auditoria</h1>
           <p className="text-on-surface-variant">Monitore todas as ações de usuários, alterações de dados e acessos ao sistema em tempo real.</p>
         </div>
-        <button 
-          onClick={handleExport}
-          className="bg-surface border border-white/10 text-on-surface font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 hover:bg-white/5 hover:text-white transition-colors"
-        >
-          <Download className="w-5 h-5" />
-          Exportar Logs
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button 
+            onClick={handleSimulatePaymentFailure}
+            className="bg-red-500/15 border border-red-500/30 text-red-400 font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 hover:bg-red-500/25 transition-colors text-sm"
+          >
+            <AlertOctagon className="w-5 h-5 text-red-200 animate-pulse" />
+            Simular Falha de Pagamento (Premium)
+          </button>
+
+          <button 
+            onClick={handleExport}
+            className="bg-surface border border-white/10 text-on-surface font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 hover:bg-white/5 hover:text-white transition-colors"
+          >
+            <Download className="w-5 h-5" />
+            Exportar Logs
+          </button>
+
+          <button 
+            onClick={handleExportFilteredJSON}
+            className="bg-primary hover:bg-primary/95 text-black font-semibold px-4 py-2.5 rounded-lg flex items-center gap-2 transition-all text-sm shadow-md"
+            id="btn-export-filtered-json"
+          >
+            <Download className="w-5 h-5" />
+            Exportar JSON
+          </button>
+        </div>
       </div>
 
       <div className="bg-surface-container rounded-xl p-4 border border-white/5 mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
@@ -225,6 +324,7 @@ export default function AuditLogsPage() {
             <option>Segurança</option>
             <option>Financeiro</option>
             <option>Eventos</option>
+            <option>Sincronização</option>
             <option>Usuários</option>
             <option>Chat Realtime</option>
           </select>
@@ -256,7 +356,14 @@ export default function AuditLogsPage() {
             <tbody className="divide-y divide-white/5 text-sm">
               {filteredLogs.length > 0 ? (
                 filteredLogs.map(log => (
-                  <tr key={log.id} className="hover:bg-white/[0.02] transition-colors group">
+                  <tr 
+                    key={log.id} 
+                    className={`transition-colors group ${
+                      log.status.toUpperCase().includes('FALHA') 
+                        ? 'bg-red-500/10 hover:bg-red-500/15 text-red-200 border-l-[3px] border-l-red-500' 
+                        : 'hover:bg-white/[0.02]'
+                    }`}
+                  >
                     <td className="p-4">
                       <div className="flex items-center gap-2 text-on-surface-variant font-mono text-xs">
                         <Clock className="w-3.5 h-3.5 text-primary" />

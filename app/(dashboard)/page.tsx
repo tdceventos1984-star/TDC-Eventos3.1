@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { 
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
-  BarChart, Bar, LineChart, Line, Legend
+  BarChart, Bar, LineChart, Line, Legend, PieChart, Pie, Cell
 } from 'recharts';
 
 const financeData = [
@@ -34,6 +34,16 @@ const participantsData = [
   { name: 'Semana 3', participantes: 250 },
   { name: 'Semana 4', participantes: 390 },
   { name: 'Semana 5', participantes: 500 },
+];
+
+const pwaHealthData = [
+  { name: 'Seg', syncRate: 98, activeOfflineUsers: 45 },
+  { name: 'Ter', syncRate: 99, activeOfflineUsers: 50 },
+  { name: 'Qua', syncRate: 97, activeOfflineUsers: 58 },
+  { name: 'Qui', syncRate: 100, activeOfflineUsers: 64 },
+  { name: 'Sex', syncRate: 99, activeOfflineUsers: 72 },
+  { name: 'Sáb', syncRate: 96, activeOfflineUsers: 85 },
+  { name: 'Dom', syncRate: 99, activeOfflineUsers: 90 },
 ];
 
 export default function DashboardHome() {
@@ -135,7 +145,7 @@ export default function DashboardHome() {
         </div>
 
         {/* Pagamentos Parciais */}
-        <div className="p-4 rounded-xl border border-white/5 bg-surface-container hover:bg-surface-container-high transition-colors lg:col-span-2">
+        <div className="p-4 rounded-xl border border-white/5 bg-surface-container hover:bg-surface-container-high transition-colors">
           <div className="flex items-center gap-2 mb-3">
              <div className="w-8 h-8 rounded-lg bg-yellow-500/10 flex items-center justify-center">
                 <Clock className="text-yellow-400 w-4 h-4" />
@@ -143,6 +153,47 @@ export default function DashboardHome() {
              <span className="font-mono text-[10px] text-on-surface-variant uppercase tracking-widest leading-tight">Total Pagamentos<br/>Parciais</span>
           </div>
           <span className="font-headline text-2xl font-bold text-yellow-400">R$ {pagamentosParciais.toLocaleString('pt-BR')}</span>
+        </div>
+
+        {/* Sync Health Score (Recharts Progress Ring) */}
+        <div className="p-4 rounded-xl border border-white/5 bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-between col-span-2 lg:col-span-1">
+          <div className="space-y-1 pr-2">
+            <div className="flex items-center gap-2 mb-2">
+               <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                  <Activity className="text-emerald-400 w-4 h-4 animate-pulse" />
+               </div>
+               <span className="font-mono text-[10px] text-on-surface-variant uppercase tracking-widest leading-tight">Sync Health<br/>Score</span>
+            </div>
+            <div className="text-2xl font-bold font-headline text-white">98.4%</div>
+            <p className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
+              <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-ping" />
+              126 syncs OK / 2 falhas
+            </p>
+          </div>
+          <div className="w-16 h-16 relative flex items-center justify-center select-none shrink-0">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-[11px] font-extrabold font-mono text-emerald-400">98%</div>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={[
+                    { value: 98 },
+                    { value: 2 }
+                  ]}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={18}
+                  outerRadius={24}
+                  startAngle={90}
+                  endAngle={-270}
+                  dataKey="value"
+                  stroke="none"
+                >
+                  <Cell fill="#10b981" />
+                  <Cell fill="rgba(255,255,255,0.05)" />
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       </section>
 
@@ -244,6 +295,74 @@ export default function DashboardHome() {
           </div>
         </div>
 
+      </section>
+
+      {/* PWA & Sincronização Health Dashboard Section */}
+      <section className="bg-surface-container rounded-xl border border-white/5 p-4 md:p-6 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-lg text-white">Monitor de Saúde PWA & Sincronização</h3>
+            <p className="text-xs text-on-surface-variant mt-1 font-mono tracking-wider">ESTADO DE TRANSFERÊNCIA DE DADOS E ENGAJAMENTO OFFLINE (RECHARTS)</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
+            <div className="flex items-center gap-1.5 text-emerald-400 bg-emerald-500/5 px-2.5 py-1 rounded-md border border-emerald-500/10">
+              <span className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
+              Taxa de Sincronização Média: 98.4%
+            </div>
+            <div className="flex items-center gap-1.5 text-primary bg-primary/5 px-2.5 py-1 rounded-md border border-primary/10">
+              <span className="w-2 h-2 bg-primary rounded-full animate-bounce" />
+              Pico de Conexão Offline: 90 usuários
+            </div>
+          </div>
+        </div>
+        
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Main LineChart visualization */}
+          <div className="lg:col-span-2 h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={pwaHealthData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                <XAxis dataKey="name" stroke="rgba(255,255,255,0.3)" fontSize={11} tickLine={false} />
+                <YAxis yAxisId="left" stroke="#10b981" fontSize={11} tickLine={false} axisLine={false} domain={[90, 100]} />
+                <YAxis yAxisId="right" orientation="right" stroke="#f8b700" fontSize={11} tickLine={false} axisLine={false} />
+                <RechartsTooltip contentStyle={{ backgroundColor: '#1a1a1a', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }} />
+                <Legend iconType="circle" />
+                <Line yAxisId="left" type="monotone" dataKey="syncRate" name="Sucesso de Sincronização (%)" stroke="#10b981" strokeWidth={3} activeDot={{ r: 8 }} />
+                <Line yAxisId="right" type="monotone" dataKey="activeOfflineUsers" name="Usuários Ativos (Offline)" stroke="#f8b700" strokeWidth={3} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* Quick Metrics panel */}
+          <div className="bg-neutral-950/40 p-5 rounded-xl border border-white/5 flex flex-col justify-between">
+            <div className="space-y-4">
+              <h4 className="text-xs font-bold text-on-surface-variant uppercase tracking-widest font-mono">Resumo Diagnóstico Local</h4>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center py-1.5 border-b border-white/5">
+                  <span className="text-xs text-white">Status do Service Worker</span>
+                  <span className="text-xs font-bold text-emerald-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded">ONLINE</span>
+                </div>
+                <div className="flex justify-between items-center py-1.5 border-b border-white/5">
+                  <span className="text-xs text-white">IndexedDB Health</span>
+                  <span className="text-xs font-bold text-emerald-400 font-mono">100% LIMPO</span>
+                </div>
+                <div className="flex justify-between items-center py-1.5 border-b border-white/5">
+                  <span className="text-xs text-white">Tempo Médio de Envio</span>
+                  <span className="text-xs font-mono text-primary font-bold">140ms / lote</span>
+                </div>
+                <div className="flex justify-between items-center py-1.5">
+                  <span className="text-xs text-white">Protocolo Fallback cached</span>
+                  <span className="text-xs font-mono text-gray-400">Ativado (sw.js)</span>
+                </div>
+              </div>
+            </div>
+            
+            <div className="pt-4 border-t border-white/5 flex items-center justify-between text-[11px] text-on-surface-variant">
+              <span>Sincronização offline ativa</span>
+              <Link href="/aplicativo" className="text-primary hover:underline font-bold transition-all">Ver painel aplicativo &rarr;</Link>
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   );

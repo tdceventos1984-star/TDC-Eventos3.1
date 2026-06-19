@@ -44,7 +44,7 @@ const eventSchema = z.object({
 });
 
 export default function EventosPage() {
-  const { eventos, inscricoes, users, lideres, descendencias, celulas, addEvento, deleteEvento, addInscricao } = useAppContext();
+  const { eventos, inscricoes, users, lideres, descendencias, celulas, addEvento, deleteEvento, addInscricao, currentUser, updateUser } = useAppContext();
   const { confirm, ConfirmationDialog } = useConfirm();
 
   // Payment Modal State
@@ -52,6 +52,8 @@ export default function EventosPage() {
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [copied, setCopied] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'pix' | 'credito' | 'debito' | 'transferencia'>('pix');
+  const [paymentType, setPaymentType] = useState<'integral' | 'parcial'>('integral');
+  const [partialValue, setPartialValue] = useState<string>('');
 
   // Create Event Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -145,23 +147,26 @@ export default function EventosPage() {
 
   const handleOpenPaymentModal = (event: any) => {
     setSelectedEvent(event);
-    const currentUser = users.find(u => u.id === '5'); // Assuming user 5 is the logged in user
-    if (currentUser) {
+    const activeUser = currentUser || users.find(u => u.email === 'tdc.eventos1984@gmail.com') || users.find(u => u.id === '4') || users[0];
+    if (activeUser) {
       setParticipantForm({
-        nome: currentUser.name || '',
-        documento: currentUser.document || '',
-        whatsapp: currentUser.phone || '',
-        email: currentUser.email || ''
+        nome: activeUser.name || '',
+        documento: activeUser.document || '',
+        whatsapp: activeUser.phone || '',
+        email: activeUser.email || ''
       });
     }
+    setPaymentType('integral');
+    const totalFee = parsedFee(event.fee);
+    setPartialValue((totalFee / 2).toFixed(2));
     setIsPaymentModalOpen(true);
   };
 
   const handleConfirmPresence = (event: any) => {
-    // Add default user context here (e.g. Maria Souza/User 5)
+    const activeUser = currentUser || users.find(u => u.email === 'tdc.eventos1984@gmail.com') || users.find(u => u.id === '4') || users[0];
     addInscricao({
       eventoId: event.id,
-      userId: '5',
+      userId: activeUser?.id || '4',
       statusPagamento: 'ISENTO',
       valorPago: 0
     });
@@ -216,13 +221,40 @@ export default function EventosPage() {
   };
 
   const processPayment = () => {
+    const activeUser = currentUser || users.find(u => u.email === 'tdc.eventos1984@gmail.com') || users.find(u => u.id === '4') || users[0];
+    const eventTotal = parsedFee(selectedEvent.fee);
+    const amountToPay = paymentType === 'integral' ? eventTotal : Math.min(eventTotal, parseFloat(partialValue) || 0);
+
+    if (amountToPay <= 0) {
+      alert("Por favor, digite um valor de pagamento válido maior que zero.");
+      return;
+    }
+
+    if (activeUser && updateUser) {
+      updateUser(activeUser.id, {
+        name: participantForm.nome,
+        document: participantForm.documento,
+        phone: participantForm.whatsapp,
+        email: participantForm.email
+      });
+    }
+
+    const isInstant = paymentMethod === 'credito' || paymentMethod === 'debito';
+    let statusPagamento: 'COMPLETO' | 'PARCIAL' | 'PENDENTE' = 'PENDENTE';
+
+    if (isInstant) {
+      statusPagamento = amountToPay >= eventTotal ? 'COMPLETO' : 'PARCIAL';
+    } else {
+      statusPagamento = 'PENDENTE';
+    }
+
     addInscricao({
       eventoId: selectedEvent.id,
-      userId: '5',
-      statusPagamento: paymentMethod === 'pix' || paymentMethod === 'transferencia' ? 'PENDENTE' : 'COMPLETO',
-      valorPago: parseFloat(selectedEvent.fee.replace('R$', '').replace(',', '.'))
+      userId: activeUser?.id || '4',
+      statusPagamento,
+      valorPago: amountToPay
     });
-    alert('Processo concluído com sucesso!');
+    alert(`Inscrição processada com sucesso no valor de R$ ${amountToPay.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}!`);
     setIsPaymentModalOpen(false);
   };
 
@@ -288,6 +320,100 @@ export default function EventosPage() {
           <Plus className="w-5 h-5" />
           Criar Evento
         </button>
+      </div>
+
+      {/* PAINEL DE CAPACIDADE REGISTRADA EM TEMPO REAL */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 hover:cursor-default">
+        {/* Card 1: Vagas Totais */}
+        <div className="bg-surface-container border border-white/5 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+          <div className="absolute right-4 top-4 text-primary/10">
+            <Users className="w-16 h-16" />
+          </div>
+          <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">Capacidade Consolidada</p>
+          <div className="flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold text-white">
+              {eventos.reduce((acc, curr) => acc + (curr.capacity?.filled || 0), 0)}
+            </span>
+            <span className="text-sm text-on-surface-variant">/</span>
+            <span className="text-md text-on-surface-variant font-medium">
+              {eventos.reduce((acc, curr) => acc + (curr.capacity?.total || 100), 0)} preenchidas
+            </span>
+          </div>
+          <div className="w-full bg-white/5 h-2 rounded-full mt-4 overflow-hidden">
+            <div 
+              className="bg-primary h-full rounded-full transition-all duration-500"
+              style={{ 
+                width: `${Math.min(100, (eventos.reduce((acc, curr) => acc + (curr.capacity?.filled || 0), 0) / (eventos.reduce((acc, curr) => acc + (curr.capacity?.total || 100), 0) || 1)) * 100)}%` 
+              }}
+            />
+          </div>
+          <p className="text-[10px] text-on-surface-variant mt-2">
+            Média de ocupação de {Math.round((eventos.reduce((acc, curr) => acc + (curr.capacity?.filled || 0), 0) / (eventos.reduce((acc, curr) => acc + (curr.capacity?.total || 100), 0) || 1)) * 100)}% sobre todos os eventos.
+          </p>
+        </div>
+
+        {/* Card 2: Eventos Esgotados */}
+        <div className="bg-surface-container border border-white/5 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+          <div className="absolute right-4 top-4 text-error/10">
+            <Ticket className="w-16 h-16" />
+          </div>
+          <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">Eventos Esgotados / Limite</p>
+          <div className="flex items-baseline gap-2 mb-3">
+            <span className="text-3xl font-extrabold text-error">
+              {eventos.filter(e => (e.capacity?.filled || 0) >= (e.capacity?.total || 100) || e.status === 'FECHADO').length}
+            </span>
+            <span className="text-sm text-on-surface-variant">de {eventos.length} ativos</span>
+          </div>
+          <div className="space-y-1 max-h-16 overflow-y-auto pr-1">
+            {eventos.filter(e => (e.capacity?.filled || 0) >= (e.capacity?.total || 100) || e.status === 'FECHADO').map(e => (
+              <div key={e.id} className="flex items-center gap-1.5 text-xs text-white">
+                <span className="w-1.5 h-1.5 rounded-full bg-error" />
+                <span className="truncate font-medium">{e.name}</span>
+                <span className="text-[10px] text-error font-bold font-mono">ESGOTADO</span>
+              </div>
+            ))}
+            {eventos.filter(e => (e.capacity?.filled || 0) >= (e.capacity?.total || 100) || e.status === 'FECHADO').length === 0 && (
+              <span className="text-xs text-on-surface-variant italic">Excelente! Vagas disponíveis em todos os eventos.</span>
+            )}
+          </div>
+        </div>
+
+        {/* Card 3: Real-Time Capacidade por Evento */}
+        <div className="bg-surface-container border border-white/5 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+          <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-3">Capacidade em Tempo Real por Evento</p>
+          <div className="space-y-3 max-h-32 overflow-y-auto pr-1">
+            {eventos.map(e => {
+              const filled = e.capacity?.filled || 0;
+              const total = e.capacity?.total || 100;
+              const isSoldOut = filled >= total || e.status === 'FECHADO';
+              const percent = Math.min(100, Math.round((filled / total) * 100));
+
+              return (
+                <div key={e.id} className="space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-white font-medium truncate max-w-[140px]">{e.name}</span>
+                    <span className="font-mono text-[10px] text-on-surface-variant flex items-center gap-1">
+                      {isSoldOut ? (
+                        <span className="text-error font-bold bg-error/10 px-1.5 py-0.5 rounded border border-error/20">ESGOTADO</span>
+                      ) : (
+                        <>
+                          <span className="text-green-400 font-bold">{filled}</span>/<span className="text-on-surface-variant">{total}</span>
+                          <span className="text-green-400 bg-green-500/10 px-1 py-0.2 rounded font-bold">{percent}%</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="w-full bg-white/5 h-1.5 rounded-full overflow-hidden">
+                    <div 
+                      className={`h-full rounded-full transition-all duration-300 ${isSoldOut ? 'bg-error' : 'bg-green-400'}`}
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <div className="bg-surface-container border border-white/5 rounded-xl p-4 mb-6">
@@ -658,6 +784,42 @@ export default function EventosPage() {
                     <input type="email" value={participantForm.email} onChange={e => setParticipantForm({...participantForm, email: e.target.value})} placeholder="E-mail" className="w-full bg-surface border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary text-sm" />
                  </div>
                </div>
+            </div>
+
+            {/* Modalidade de Pagamento (Integral vs Parcial) */}
+            <div className="space-y-3">
+               <h4 className="text-xs font-bold font-mono tracking-widest uppercase text-on-surface-variant">Modalidade de Pagamento</h4>
+               <div className="grid grid-cols-2 gap-2">
+                 <button
+                   onClick={() => setPaymentType('integral')}
+                   className={`p-2.5 border rounded-lg flex flex-col items-center justify-center gap-1 text-xs font-bold transition-colors ${paymentType === 'integral' ? 'border-primary bg-primary/10 text-primary' : 'border-white/10 text-on-surface-variant hover:bg-white/5'}`}
+                 >
+                   <span>Valor Integral</span>
+                   <span className="opacity-80 font-mono text-[10px]">{selectedEvent.fee}</span>
+                 </button>
+                 <button
+                   onClick={() => setPaymentType('parcial')}
+                   className={`p-2.5 border rounded-lg flex flex-col items-center justify-center gap-1 text-xs font-bold transition-colors ${paymentType === 'parcial' ? 'border-primary bg-primary/15 text-primary' : 'border-white/10 text-on-surface-variant hover:bg-white/5'}`}
+                 >
+                   <span>Valor Parcial (Entrada)</span>
+                   <span className="opacity-80 font-mono text-[10px]">R$ {partialValue}</span>
+                 </button>
+               </div>
+               
+               {paymentType === 'parcial' && (
+                 <div className="mt-2 space-y-1.5">
+                   <label className="block text-[11px] font-mono text-on-surface-variant uppercase tracking-wider">Especificar Valor do Pagamento (R$)</label>
+                   <input
+                     type="number"
+                     step="0.01"
+                     max={parsedFee(selectedEvent.fee)}
+                     value={partialValue}
+                     onChange={e => setPartialValue(e.target.value)}
+                     className="w-full bg-surface border border-white/10 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary text-sm font-mono"
+                     placeholder="0.00"
+                   />
+                 </div>
+               )}
             </div>
             
             {/* Formas de Pagamento */}

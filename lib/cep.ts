@@ -49,17 +49,22 @@ export async function queryViaCEP(cep: string): Promise<ViaCEPResponse> {
     throw new Error("CEP inválido. Deve conter exactamente 8 dígitos.");
   }
 
-  const response = await fetch(`https://viacep.com.br/ws/${cleaned}/json/`);
-  if (!response.ok) {
-    throw new Error("Falha ao consultar o serviço ViaCEP.");
-  }
+  try {
+    const response = await fetch(`https://viacep.com.br/ws/${cleaned}/json/`);
+    if (!response.ok) {
+      throw new Error("Falha ao consultar o serviço ViaCEP.");
+    }
 
-  const data: ViaCEPResponse = await response.json();
-  if (data.erro) {
-    throw new Error("CEP não encontrado.");
-  }
+    const data: ViaCEPResponse = await response.json();
+    if (data.erro) {
+      throw new Error("CEP não encontrado.");
+    }
 
-  return data;
+    return data;
+  } catch (error: any) {
+    console.error("ViaCEP Fetch error:", error);
+    throw new Error(error?.message || "Sem conexão com o serviço para buscar o CEP.");
+  }
 }
 
 /**

@@ -86,6 +86,34 @@ export default function NotificacoesPage() {
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [simulating, setSimulating] = useState<boolean>(false);
   const [delaySecs, setDelaySecs] = useState<number>(5);
+  const [prefDeadlines, setPrefDeadlines] = useState<boolean>(true);
+  const [prefGeneral, setPrefGeneral] = useState<boolean>(true);
+
+  const handleSimulateDeadlinePush = async () => {
+    setSimulating(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const ms = delaySecs * 1000;
+      const success = await PWAService.scheduleSimulatedPush(
+        '⌛ Prazo do Evento Expirando!',
+        'Atenção líder! As inscrições VIP para a Conferência Conexão G12 encerram em pouquíssimas horas. Garanta já!',
+        ms
+      );
+      
+      if (success) {
+        setSuccessMsg(`Notificação de prazo de evento agendada para daqui a ${delaySecs} segundos! Altere a aba ou minimize para testar o recebimento.`);
+        setTimeout(() => setSuccessMsg(''), 10000);
+      } else {
+        setErrorMsg('Service Worker ativo não encontrado para despacho de agendamentos.');
+      }
+    } catch (err: any) {
+      console.error(err);
+      setErrorMsg(err.message || 'Erro ao simular envio de prazo do Service Worker.');
+    } finally {
+      setSimulating(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -266,20 +294,55 @@ export default function NotificacoesPage() {
           </button>
         </div>
 
+        {/* Preferências de Tipos de Notificação Push */}
+        <div className="mt-6 border-t border-white/5 pt-6">
+          <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            Preferências de Alerta do Service Worker
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 bg-white/[0.01] border border-white/5 rounded-xl flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-white">Prazos de Inscrição de Eventos</h4>
+                <p className="text-xs text-on-surface-variant">Notificar quando as vagas estiverem acabando ou o prazo expirar.</p>
+              </div>
+              <div 
+                className={`w-11 h-6 rounded-full p-1 cursor-pointer transition-colors ${prefDeadlines ? 'bg-primary' : 'bg-white/10'}`}
+                onClick={() => setPrefDeadlines(!prefDeadlines)}
+              >
+                <div className={`bg-black w-4 h-4 rounded-full shadow-md transform duration-300 ${prefDeadlines ? 'translate-x-5' : 'translate-x-0'}`} />
+              </div>
+            </div>
+            
+            <div className="p-4 bg-white/[0.01] border border-white/5 rounded-xl flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-white">Avisos e Informativos Gerais</h4>
+                <p className="text-xs text-on-surface-variant">Atualizações de escalas, reuniões de líderes e avisos gerais.</p>
+              </div>
+              <div 
+                className={`w-11 h-6 rounded-full p-1 cursor-pointer transition-colors ${prefGeneral ? 'bg-primary' : 'bg-white/10'}`}
+                onClick={() => setPrefGeneral(!prefGeneral)}
+              >
+                <div className={`bg-black w-4 h-4 rounded-full shadow-md transform duration-300 ${prefGeneral ? 'translate-x-5' : 'translate-x-0'}`} />
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* Simulação de Envio em Segundo Plano */}
         {notificationPermission === 'granted' && (
           <div className="mt-6 border-t border-white/5 pt-6">
             <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-1.5">
               <Volume2 className="w-4 h-4 text-primary" />
-              Testar Funcionamento em Segundo Plano
+              Testar Notificações via Service Worker
             </h3>
             <p className="text-xs text-on-surface-variant mb-4">
-              Agende um alerta do Service Worker, em seguida minimize a janela ou clique em outra aba para simular o recebimento com o aplicativo fechado/minimizado.
+              Agende um alerta do Service Worker para simular o recebimento em segundo plano (minimize a janela ou mude de aba).
             </p>
             
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2 bg-neutral-900 border border-white/5 px-3 py-1.5 rounded-lg">
-                <span className="text-xs text-on-surface-variant">Atraso:</span>
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-2 bg-neutral-900 border border-white/5 px-3 py-1.5 rounded-lg w-fit">
+                <span className="text-xs text-on-surface-variant">Atraso para disparo:</span>
                 <select 
                   value={delaySecs}
                   onChange={(e) => setDelaySecs(Number(e.target.value))}
@@ -288,18 +351,30 @@ export default function NotificacoesPage() {
                   <option value={3} className="bg-neutral-900">3 segundos</option>
                   <option value={5} className="bg-neutral-900">5 segundos</option>
                   <option value={10} className="bg-neutral-900">10 segundos</option>
-                  <option value={20} className="bg-neutral-900">20 segundos</option>
                 </select>
               </div>
 
-              <button
-                onClick={handleSimulateOfflinePush}
-                disabled={simulating}
-                className="px-4 py-2 bg-white/5 border border-white/10 hover:bg-white/10 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
-              >
-                <BellRing className="w-3.5 h-3.5 text-primary" />
-                {simulating ? 'Agendando...' : 'Agendar & Minimizar'}
-              </button>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  onClick={handleSimulateDeadlinePush}
+                  disabled={simulating || !prefDeadlines}
+                  className="px-4 py-2.5 bg-primary/20 border border-primary/30 hover:bg-primary/30 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  title="Simular notificação de encerramento de prazo"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-primary" />
+                  {simulating ? 'Agendando...' : 'Simular Prazo de Evento'}
+                </button>
+
+                <button
+                  onClick={handleSimulateOfflinePush}
+                  disabled={simulating || !prefGeneral}
+                  className="px-4 py-2.5 bg-white/5 border border-white/10 hover:bg-white/10 text-white font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  title="Simular atualização informativa geral"
+                >
+                  <BellRing className="w-3.5 h-3.5 text-primary" />
+                  {simulating ? 'Agendando...' : 'Simular Alerta Geral'}
+                </button>
+              </div>
             </div>
           </div>
         )}
